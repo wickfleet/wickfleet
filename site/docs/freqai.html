@@ -29,7 +29,6 @@
   <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28"> Wickfleet</a>
   <nav class="nav" aria-label="Site">
     <a href="/docs/" aria-current="page">Docs</a>
-    <a href="https://demo.wickfleet.com/">Demo</a>
     <a href="https://github.com/wickfleet/wickfleet">GitHub</a>
   </nav>
 </header>
@@ -96,6 +95,7 @@
 <tr><td>Candles fetched</td><td>the bot's pairs and timeframe</td><td>plus the model's <code>include_timeframes</code>. The <code>include_corr_pairlist</code> pairs are in the hub's daily store fetch</td></tr>
 <tr><td>Lookahead and recursive analysis</td><td>run after the backtest</td><td>skipped and shown as skipped. Freqtrade's analysis supports FreqAI strategies, but it retrains the model for every signal it checks, which is too slow for a replay</td></tr>
 <tr><td>Robustness verdict</td><td colspan="2">the same for both: walk-forward windows and Monte Carlo over the replay's trades</td></tr>
+<tr><td>Live trading</td><td>a clean lookahead result and a passed robustness verdict</td><td>not yet. Live needs a clean lookahead result, which a skipped check never gives, so the hub refuses with "FreqAI bots need the FreqAI live rule, not built yet"</td></tr>
 </tbody>
 </table></div>
 <p>A FreqAI bot can sit in a <a href="/docs/compare">comparison</a> next to plain bots, since each bot there is an ordinary replay job.</p>

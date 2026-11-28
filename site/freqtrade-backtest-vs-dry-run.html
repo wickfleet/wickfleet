@@ -29,7 +29,6 @@
   <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28"> Wickfleet</a>
   <nav class="nav" aria-label="Site">
     <a href="/docs/">Docs</a>
-    <a href="https://demo.wickfleet.com/">Demo</a>
     <a href="https://github.com/wickfleet/wickfleet">GitHub</a>
   </nav>
 </header>
@@ -78,7 +77,7 @@
 <div class="table"><table>
 <thead><tr><th>Step</th><th>Result</th></tr></thead>
 <tbody>
-<tr><td>Lookahead analysis, with a minimum of 5 trades</td><td>clean, biased or inconclusive. Biased blocks a new bot with those settings</td></tr>
+<tr><td>Lookahead analysis, with a minimum of 5 trades</td><td>clean, biased or inconclusive. Biased blocks a new bot with those settings. Live trading needs clean</td></tr>
 <tr><td>Recursive analysis</td><td>a warning when an indicator drifts more than 0.1% at the strategy's own startup count</td></tr>
 <tr><td>Robustness verdict</td><td>pass or fail with reasons, from the trades of the replay</td></tr>
 </tbody>
@@ -103,17 +102,17 @@
 <thead><tr><th>Saving through the hub</th><th>Needs</th></tr></thead>
 <tbody>
 <tr><td>A new bot</td><td>your own replay of exactly these settings, finished in the last 7 days, in which no lookahead bias was found. An inconclusive or skipped check and a recursive warning do not block</td></tr>
-<tr><td>A bot with real money</td><td>the same, and the robustness verdict passed. The instance must also allow live trading and hold that bot's exchange key file</td></tr>
+<tr><td>A bot with real money</td><td>the same, but the lookahead result must be clean (inconclusive blocks), and the robustness verdict passed. FreqAI bots cannot go live yet. The instance must also allow live trading and hold that bot's exchange key file</td></tr>
 </tbody>
 </table></div>
-<p>The gate runs when a bot is saved through the hub. A bot file committed straight to the registry does not pass through it.</p>
+<p>The new-bot gate runs only when a bot is saved through the hub. The real-money gate runs there and again before the hub creates or replaces a live container, so a bot file committed straight to the registry cannot go live without it.</p>
 <p>Every bot is a dry run by default, and the fleet page sums dry and live bots apart. To put several strategies through the same range, <a href="/docs/compare">Compare</a> replays two or more bots over one window.</p>
 <p>A passed verdict describes the replayed range. It is not a forecast, and it does not replace the dry run.</p>
 <h2>Try it</h2>
 <pre><code>git clone https://github.com/wickfleet/wickfleet.git
 cd wickfleet
 make quickstart</code></pre>
-<p>Needs Docker with Compose v2, git and make, on macOS or Linux. Everything runs on one machine, bound to 127.0.0.1, and a dry-run demo bot is waiting in the fleet. More in the <a href="/docs/install">install guide</a>, or look first at the <a href="https://demo.wickfleet.com/">read-only demo</a>.</p>
+<p>Needs Docker with Compose v2, git and make, on macOS or Linux. Everything runs on one machine, bound to 127.0.0.1, and a dry-run demo bot is waiting in the fleet. More in the <a href="/docs/install">install guide</a>.</p>
 <h2>More on running a fleet</h2>
 <ul class="cards">
   <li><a href="/freqtrade-multiple-bots">Multiple bots on one server<span>What each bot needs of its own, by hand and from a registry</span></a></li>

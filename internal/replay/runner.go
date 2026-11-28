@@ -242,6 +242,37 @@ func SettingsHash(b registry.Bot) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// MaxAge is how old a replay may be and still let its bot start or go live.
+const MaxAge = 7 * 24 * time.Hour
+
+// Passes finds a passed replay, as Runner.Passed does.
+type Passes interface {
+	Passed(owner, settings string, within time.Duration) (Job, bool)
+}
+
+// LiveCheck is the live gate the hub save and the reconciler share: nil when
+// owner's recent replay of exactly b's settings may take b live.
+func LiveCheck(p Passes, owner string, b registry.Bot) error {
+	// The bias checks cannot run on FreqAI, so a replay never clears it.
+	if b.FreqaiModel != "" {
+		return errors.New("FreqAI bots need the FreqAI live rule, not built yet: they stay dry run")
+	}
+	j, ok := p.Passed(owner, SettingsHash(b), MaxAge)
+	switch {
+	case !ok:
+		return errors.New("live trading needs a replay of these settings from the last 7 days")
+	case j.Bias == nil || j.Bias.Lookahead != "clean":
+		got := "none"
+		if j.Bias != nil {
+			got = j.Bias.Lookahead
+		}
+		return fmt.Errorf("live trading needs a lookahead result of clean, this replay's is %q. Replay a longer range", got)
+	case j.Robust == nil || !j.Robust.Pass:
+		return errors.New("live trading needs a replay of these settings that passes the robustness verdict")
+	}
+	return nil
+}
+
 // Passed returns owner's newest finished replay of these settings within d.
 func (r *Runner) Passed(owner, settings string, d time.Duration) (Job, bool) {
 	cut := r.now().Add(-d)

@@ -59,7 +59,7 @@ services:
       retries: 3
 
   traefik:
-    image: traefik:v3.7.17@sha256:30ff62491aacdb862ceb8c9edcf2627da638d7deafdd4b6dab32fe34f8aa3e90
+    image: traefik:v3.8.0@sha256:cd3078e07dfe0c551b1df6fca2697c52f35da0a18c7bd81da4d3b1f012405098
     restart: unless-stopped
     depends_on: [socket-proxy]
     command:

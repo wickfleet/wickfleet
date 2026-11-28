@@ -16,10 +16,16 @@ type fakeReplays struct {
 	jobs   []replay.Job
 	passed map[string]bool // owner + "|" + settings
 	robust map[string]*replay.Robustness
+	bias   map[string]*replay.Bias // unset = clean
 }
 
 func (f *fakeReplays) Passed(owner, settings string, _ time.Duration) (replay.Job, bool) {
-	return replay.Job{Robust: f.robust[owner+"|"+settings]}, f.passed[owner+"|"+settings]
+	k := owner + "|" + settings
+	b := f.bias[k]
+	if b == nil {
+		b = &replay.Bias{Lookahead: "clean", Recursive: "clean"}
+	}
+	return replay.Job{Robust: f.robust[k], Bias: b}, f.passed[k]
 }
 
 func (f *fakeReplays) Submit(owner string, b registry.Bot, from, to string) (*replay.Job, error) {
