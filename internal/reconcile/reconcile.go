@@ -22,6 +22,7 @@ import (
 	"wickfleet/internal/docker"
 	"wickfleet/internal/hostdir"
 	"wickfleet/internal/registry"
+	"wickfleet/internal/replay"
 )
 
 // Engine is the Docker API the reconciler needs.
@@ -49,11 +50,15 @@ type Config struct {
 	KeysDir    string            // WICKFLEET_EXCHANGE_KEYS_DIR: <bot>.json exchange keys, live only
 }
 
+// Replays is what the live gate needs from the replay runner.
+type Replays = replay.Passes
+
 // Reconciler holds no state between runs beyond what is on disk.
 type Reconciler struct {
-	Cfg    Config
-	Docker Engine
-	Log    func(format string, args ...any)
+	Cfg     Config
+	Docker  Engine
+	Replays Replays // nil = no live bot starts
+	Log     func(format string, args ...any)
 }
 
 // Result reports one pass.
@@ -122,24 +127,40 @@ func memBytes(s string) int64 {
 	return n << 20
 }
 
-// prepare writes the bot's files and returns the container spec.
-func (r *Reconciler) prepare(b registry.Bot) (docker.Spec, error) {
+// file is one bound file prepare leaves for Run to write.
+type file struct {
+	path string
+	data []byte
+}
+
+func writeAll(fs []file) error {
+	for _, f := range fs {
+		if err := writeAtomic(f.path, f.data, 0o640); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// prepare returns the container spec and the config and strategy files it
+// binds. Run writes them only once the bot may start.
+func (r *Reconciler) prepare(b registry.Bot) (docker.Spec, []file, error) {
 	img, ok := r.Cfg.Images[b.Image]
 	if !ok {
-		return docker.Spec{}, fmt.Errorf("image key %q is not allowed on this instance", b.Image)
+		return docker.Spec{}, nil, fmt.Errorf("image key %q is not allowed on this instance", b.Image)
 	}
 	sec, err := r.Secrets(b.Name)
 	if err != nil {
-		return docker.Spec{}, err
+		return docker.Spec{}, nil, err
 	}
 	stateBot := filepath.Join(r.Cfg.StateDir, "bots", b.Name)
 	stratDir := filepath.Join(stateBot, "strategies")
 	if err := os.MkdirAll(stratDir, 0o750); err != nil {
-		return docker.Spec{}, err
+		return docker.Spec{}, nil, err
 	}
 	userData := filepath.Join(r.Cfg.DataDir, b.Name)
 	if err := hostdir.Make(userData); err != nil {
-		return docker.Spec{}, err
+		return docker.Spec{}, nil, err
 	}
 	opt := botconfig.Options{WebhookURL: r.Cfg.WebhookURL, Live: r.Cfg.Live}
 	if r.Cfg.Live {
@@ -147,22 +168,18 @@ func (r *Reconciler) prepare(b registry.Bot) (docker.Spec, error) {
 	}
 	cfg, err := botconfig.Render(b, sec, opt)
 	if err != nil {
-		return docker.Spec{}, err
+		return docker.Spec{}, nil, err
 	}
-	if err := writeAtomic(filepath.Join(stateBot, "config.json"), cfg, 0o640); err != nil {
-		return docker.Spec{}, err
-	}
+	files := []file{{filepath.Join(stateBot, "config.json"), cfg}}
 	h := sha256.New()
 	h.Write([]byte(img))
 	h.Write(cfg)
 	if b.StrategyFile != "" {
 		code, err := os.ReadFile(filepath.Join(r.Cfg.Strategies, b.StrategyFile))
 		if err != nil {
-			return docker.Spec{}, fmt.Errorf("strategy file: %w", err)
+			return docker.Spec{}, nil, fmt.Errorf("strategy file: %w", err)
 		}
-		if err := writeAtomic(filepath.Join(stratDir, b.StrategyFile), code, 0o640); err != nil {
-			return docker.Spec{}, err
-		}
+		files = append(files, file{filepath.Join(stratDir, b.StrategyFile), code})
 		h.Write(code)
 	}
 
@@ -204,7 +221,23 @@ func (r *Reconciler) prepare(b registry.Bot) (docker.Spec, error) {
 	}
 	h.Write([]byte(strings.Join(cmd, " ") + b.MemLimit + r.Cfg.BotUser))
 	spec.Labels[labelHash] = hex.EncodeToString(h.Sum(nil))[:16]
-	return spec, nil
+	return spec, files, nil
+}
+
+// liveGate is the hub save's live check, for a bot file however it reached
+// the registry: the owner's recent passing replay of exactly these settings.
+func (r *Reconciler) liveGate(b registry.Bot) error {
+	if b.Dry() {
+		return nil
+	}
+	err := errors.New("live trading needs replay to check the strategy first")
+	if r.Replays != nil {
+		err = replay.LiveCheck(r.Replays, b.Owner, b)
+	}
+	if err != nil {
+		return fmt.Errorf("%w (owner %s, settings %s, current container kept)", err, b.Owner, replay.SettingsHash(b))
+	}
+	return nil
 }
 
 func sortedKeys(m map[string]string) []string {
@@ -257,13 +290,28 @@ func (r *Reconciler) Run(ctx context.Context, bots []registry.Bot) Result {
 	want := map[string]bool{}
 	for _, b := range bots {
 		want[b.Name] = true
-		spec, err := r.prepare(b)
+		spec, files, err := r.prepare(b)
 		if err != nil {
 			res.Errors[b.Name] = err.Error()
 			continue
 		}
 		cur, exists := byBot[b.Name]
-		if exists && cur.Labels[labelHash] == spec.Labels[labelHash] {
+		same := exists && cur.Labels[labelHash] == spec.Labels[labelHash]
+		// A new or changed container is checked, an unchanged one is left alone.
+		if !same {
+			if err := r.liveGate(b); err != nil {
+				res.Errors[b.Name] = err.Error()
+				if r.Log != nil {
+					r.Log("live gate: %s not started: %v", b.Name, err)
+				}
+				continue
+			}
+		}
+		if err := writeAll(files); err != nil {
+			res.Errors[b.Name] = err.Error()
+			continue
+		}
+		if same {
 			if cur.State != "running" && cur.State != "restarting" {
 				if err := r.Docker.Start(ctx, cur.ID); err != nil {
 					res.Errors[b.Name] = err.Error()

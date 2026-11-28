@@ -23,7 +23,7 @@ type Replays interface {
 }
 
 // ReplayWindow is how old a replay may be and still let its bot start.
-const ReplayWindow = 7 * 24 * time.Hour
+const ReplayWindow = replay.MaxAge
 
 // ReplayInput names an existing bot, or carries a draft the way PUT does.
 type ReplayInput struct {

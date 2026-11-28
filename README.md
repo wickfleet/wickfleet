@@ -15,8 +15,7 @@ and the bots. The browser UI is a FreqUI fork in its own repository.
 > Status: early. Bots run in dry-run mode by default. Not financial advice, see
 > [Disclaimer](#disclaimer).
 
-Docs: [wickfleet.com/docs](https://wickfleet.com/docs/). Read-only demo:
-[demo.wickfleet.com](https://demo.wickfleet.com/). Release notes:
+Docs: [wickfleet.com/docs](https://wickfleet.com/docs/). Release notes:
 [docs/releases](docs/releases/).
 
 ![Fleet overview, amounts blurred](docs/img/fleet.png)
@@ -151,7 +150,7 @@ Built-in login:
 | What you may do | roles viewer, operator, admin. Operators see and change only their own bots, admins all. Every write needs `X-Wickfleet-Request: 1` |
 | Bot API keys | made by the hub per bot, added by `/authz` per request, never sent to the browser |
 | Docker | the hub reaches Docker only through `wickfleet-dockerguard`, which allows only bot containers of listed images, users, networks and bind paths, with all capabilities dropped. See [Docker guard](#docker-guard) |
-| Real money | off by default. Every bot is a dry run unless the instance sets `WICKFLEET_LIVE_TRADING=true`, the bot sets `dry_run: false`, and a replay of exactly those settings from the last 7 days passed the bias checks and the robustness verdict. Exchange keys come only from files on the host (`WICKFLEET_EXCHANGE_KEYS_DIR`), never from the registry or the UI |
+| Real money | off by default. Every bot is a dry run unless the instance sets `WICKFLEET_LIVE_TRADING=true`, the bot sets `dry_run: false`, and a replay of exactly those settings from the last 7 days passed the [live gate](#live-gate): lookahead `clean` and the robustness verdict passed. FreqAI bots cannot go live yet. The hub checks it when a bot is saved and the reconciler again before it creates or replaces a live container, so a bot file committed straight to the registry gets the same check. Exchange keys come only from files on the host (`WICKFLEET_EXCHANGE_KEYS_DIR`), never from the registry or the UI |
 | Strategy code | specs generate Python from a whitelist, so no typed text reaches the code. A hand-written `.py` in the registry runs as is: review it like any code you run |
 
 Reporting a vulnerability: [SECURITY.md](SECURITY.md).
@@ -290,7 +289,8 @@ so a step fails on any `ERROR` log line too.
 After the backtest, two more steps run freqtrade's `lookahead-analysis`
 (at least 5 trades) and `recursive-analysis` on the same data. A lookahead bias
 blocks a new bot with those settings. Too few trades or recursive variance
-(drift above 0.1% at the strategy's own startup) are shown as warnings. FreqAI
+(drift above 0.1% at the strategy's own startup) are shown as warnings, though
+too few trades also blocks live trading (see [Live gate](#live-gate)). FreqAI
 bots skip both: the analysis would retrain the model per signal.
 
 Every replay also gets a robustness verdict from its trades, no extra run:
@@ -305,9 +305,33 @@ Every replay also gets a robustness verdict from its trades, no extra run:
 
 Shown, not judged: profit against buy-and-hold of the pairs, median and
 worst-5% drawdown and return. A failed verdict warns on a dry-run bot. It is
-the gate for live trading: saving a bot with `dry_run: false`, new or edited,
-needs a replay of exactly those settings from the last 7 days that passed the
-bias checks and this verdict. A replay always runs on paper, even for a live bot.
+part of the live gate. A replay always runs on paper, even for a live bot.
+
+### Live gate
+
+A bot with `dry_run: false` needs a replay that meets all of these:
+
+| Check | Passes when |
+|---|---|
+| Settings | same settings hash: the bot file with defaults applied, name and owner left out. The strategy file counts by name, not by its code |
+| Age | finished in the last 7 days |
+| Whose replay | on save, the saving user's. In the reconciler, the bot owner's |
+| Lookahead | `clean` only. `inconclusive` (too few trades, or the analysis failed) blocks live, as does `biased`. For a dry bot `inconclusive` stays a warning |
+| Recursive | always. `variance` is a warning |
+| Robustness verdict | passed |
+
+FreqAI bots skip both bias checks, so they cannot go live yet. They are
+refused with "FreqAI bots need the FreqAI live rule, not built yet" until a
+rule of their own exists.
+
+| Where | Checked |
+|---|---|
+| Hub save (`PUT /hub/api/bots/{name}`) | every save with `dry_run: false`, new or edited. Refused with 412 |
+| Reconciler | before it creates or replaces the container of a bot with `dry_run: false`, whichever way the file reached the registry. A change that replaces the container (settings, strategy code, image pin) is checked again. An unchanged running container is not, so a live bot keeps trading once its replay is older than 7 days |
+
+A bot the reconciler refuses keeps its current container and config: a dry
+bot switched to live stays dry, a new one does not start. The reason is in
+`/hub/api/reconcile` and the hub log (`live gate: <bot> not started`).
 
 ## Compare
 

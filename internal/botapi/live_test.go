@@ -2,6 +2,8 @@ package botapi
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -69,6 +71,51 @@ func TestLiveNeedsAPassingVerdict(t *testing.T) {
 	}
 	if !strings.Contains(st.writes["bots/live.yaml"], "dry_run: false") {
 		t.Fatalf("live bot file: %q", st.writes["bots/live.yaml"])
+	}
+}
+
+func TestInconclusiveLookaheadBlocksLiveOnly(t *testing.T) {
+	a, st := setup(t)
+	a.Live = true
+	inc := &replay.Bias{Lookahead: "inconclusive", Recursive: "clean"}
+	key := "alice|" + liveHash(t, a)
+	a.Replays = &fakeReplays{passed: map[string]bool{key: true},
+		robust: map[string]*replay.Robustness{key: {Pass: true}}, bias: map[string]*replay.Bias{key: inc}}
+	w := do(t, a, "PUT", "/hub/api/bots/live", "alice", "trade_operators", liveBody, true)
+	if w.Code != 412 || !strings.Contains(w.Body.String(), "lookahead result of clean") || len(st.writes) != 0 {
+		t.Fatalf("inconclusive live: %d %s", w.Code, w.Body)
+	}
+	dryBody := strings.Replace(liveBody, `,"dry_run":false`, "", 1)
+	a.Replays = &fakeReplays{passed: map[string]bool{}}
+	var out struct {
+		Settings string `json:"settings"`
+	}
+	json.Unmarshal(do(t, a, "PUT", "/hub/api/bots/dry", "alice", "trade_operators", dryBody, true).Body.Bytes(), &out)
+	dk := "alice|" + out.Settings
+	a.Replays = &fakeReplays{passed: map[string]bool{dk: true}, bias: map[string]*replay.Bias{dk: inc}}
+	if w := do(t, a, "PUT", "/hub/api/bots/dry", "alice", "trade_operators", dryBody, true); w.Code != 202 {
+		t.Fatalf("inconclusive must stay a warning for a dry bot: %d %s", w.Code, w.Body)
+	}
+}
+
+// The reconciler checks the committed file again, so both must hash the same.
+func TestSavedLiveBotHashesAsTheReconcilerLoadsIt(t *testing.T) {
+	a, st := setup(t)
+	a.Live = true
+	hash := liveHash(t, a)
+	key := "alice|" + hash
+	a.Replays = &fakeReplays{passed: map[string]bool{key: true}, robust: map[string]*replay.Robustness{key: {Pass: true}}}
+	if w := do(t, a, "PUT", "/hub/api/bots/live", "alice", "trade_operators", liveBody, true); w.Code != 202 {
+		t.Fatalf("save: %d %s", w.Code, w.Body)
+	}
+	repo := t.TempDir()
+	os.MkdirAll(filepath.Join(repo, "bots"), 0o700)
+	d, _ := os.ReadFile(filepath.Join(a.RegistryDir, "defaults.yaml"))
+	os.WriteFile(filepath.Join(repo, "defaults.yaml"), d, 0o600)
+	os.WriteFile(filepath.Join(repo, "bots", "live.yaml"), []byte(st.writes["bots/live.yaml"]), 0o600)
+	bots, err := registry.LoadWith(repo, registry.Policy{AllowLive: true})
+	if err != nil || len(bots) != 1 || replay.SettingsHash(bots[0]) != hash {
+		t.Fatalf("reconciler view %+v %v, want settings %s", bots, err, hash)
 	}
 }
 

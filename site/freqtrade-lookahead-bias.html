@@ -29,7 +29,6 @@
   <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28"> Wickfleet</a>
   <nav class="nav" aria-label="Site">
     <a href="/docs/">Docs</a>
-    <a href="https://demo.wickfleet.com/">Demo</a>
     <a href="https://github.com/wickfleet/wickfleet">GitHub</a>
   </nav>
 </header>
@@ -59,7 +58,7 @@ freqtrade recursive-analysis --strategy MyStrategy --timerange 20250101-20260101
 <thead><tr><th>Check</th><th>Result</th></tr></thead>
 <tbody>
 <tr><td>Lookahead analysis, run with a minimum of 5 trades</td><td>a bias blocks a new bot with those settings</td></tr>
-<tr><td>Too few trades to judge</td><td>shown as a warning</td></tr>
+<tr><td>Too few trades to judge</td><td>shown as a warning on a dry run. It blocks live trading</td></tr>
 <tr><td>Recursive analysis, drift above 0.1% at the strategy's own startup</td><td>shown as a warning</td></tr>
 </tbody>
 </table></div>
@@ -76,13 +75,13 @@ freqtrade recursive-analysis --strategy MyStrategy --timerange 20250101-20260101
 <tr><td>Monte Carlo</td><td>10,000 resamples of the trades. At most 5% reach a 50% drawdown. Under 20 trades it is shown, not judged</td></tr>
 </tbody>
 </table></div>
-<p>A failed verdict warns on a dry-run bot. It is the gate for live trading: saving a bot with real money through the hub needs your own replay of exactly its settings from the last 7 days, with no lookahead bias found and this verdict passed.</p>
+<p>A failed verdict warns on a dry-run bot. It is the gate for live trading: a bot with real money needs a replay of exactly its settings from the last 7 days, with a clean lookahead result and this verdict passed. An inconclusive result blocks live trading but only warns on a dry run, and FreqAI bots cannot go live yet. The hub checks it when the bot is saved and again before it starts the live container, also for a bot file committed straight to the registry.</p>
 <p>A clean check does not make a strategy good. It says the backtest did not cheat, nothing more.</p>
 <h2>Try it</h2>
 <pre><code>git clone https://github.com/wickfleet/wickfleet.git
 cd wickfleet
 make quickstart</code></pre>
-<p>Needs Docker with Compose v2, git and make, on macOS or Linux. Everything runs on one machine, bound to 127.0.0.1, and a dry-run demo bot is waiting in the fleet. More in the <a href="/docs/install">install guide</a>, or look first at the <a href="https://demo.wickfleet.com/">read-only demo</a>.</p>
+<p>Needs Docker with Compose v2, git and make, on macOS or Linux. Everything runs on one machine, bound to 127.0.0.1, and a dry-run demo bot is waiting in the fleet. More in the <a href="/docs/install">install guide</a>.</p>
 <h2>More on running a fleet</h2>
 <ul class="cards">
   <li><a href="/freqtrade-multiple-bots">Multiple bots on one server<span>What each bot needs of its own, by hand and from a registry</span></a></li>

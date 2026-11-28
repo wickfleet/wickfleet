@@ -353,10 +353,9 @@ func (a API) liveReady(w http.ResponseWriter, owner string, b registry.Bot) bool
 		fail(w, http.StatusPreconditionFailed, "live trading needs replay to check the strategy first")
 		return false
 	}
-	job, ok := a.Replays.Passed(owner, replay.SettingsHash(b), ReplayWindow)
-	if !ok || job.Robust == nil || !job.Robust.Pass {
+	if err := replay.LiveCheck(a.Replays, owner, b); err != nil {
 		jsonOut(w, http.StatusPreconditionFailed, map[string]string{
-			"error":    "live trading needs a replay of these settings that passes the robustness verdict",
+			"error":    err.Error(),
 			"settings": replay.SettingsHash(b),
 		})
 		return false

@@ -749,6 +749,9 @@ func main() {
 		if err := h.replays.Start(context.Background()); err != nil {
 			log.Fatalf("replay: %v", err)
 		}
+		if h.rec != nil {
+			h.rec.Replays = h.replays // without replay no live bot starts
+		}
 		go func() {
 			time.Sleep(2 * time.Minute) // let git-sync deliver the registry first
 			for {

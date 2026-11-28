@@ -29,7 +29,6 @@
   <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28"> Wickfleet</a>
   <nav class="nav" aria-label="Site">
     <a href="/docs/" aria-current="page">Docs</a>
-    <a href="https://demo.wickfleet.com/">Demo</a>
     <a href="https://github.com/wickfleet/wickfleet">GitHub</a>
   </nav>
 </header>
@@ -98,7 +97,7 @@ make quickstart</code></pre>
   <li>Your own bots: add them in the Bots page, or as files in the registry and commit</li>
   <li>Behind a real domain: the same compose file with your proxy and TLS in front. For single sign-on use <code>WICKFLEET_AUTH=proxy</code> with oauth2-proxy</li>
 </ul>
-<p>Every bot is a dry run on a simulated wallet. Live trading needs <code>WICKFLEET_LIVE_TRADING=true</code> on the instance, <code>dry_run: false</code> on the bot, a passing replay of exactly those settings from the last 7 days, and exchange keys from files on the host. The README has the details.</p>
+<p>Every bot is a dry run on a simulated wallet. Live trading needs <code>WICKFLEET_LIVE_TRADING=true</code> on the instance, <code>dry_run: false</code> on the bot, a replay of exactly those settings from the last 7 days with a clean lookahead result and the robustness verdict passed, and exchange keys from files on the host. The hub checks the replay on save and again before it starts a live container. The README has the details.</p>
 </main>
 
 <footer class="wrap foot">
